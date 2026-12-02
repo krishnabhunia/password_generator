@@ -36,4 +36,11 @@
   <SolidColorBrush x:Key="Pg.VeryStrong" Color="#B6F09C" />
   <SolidColorBrush x:Key="Pg.PwdBg" Color="#101216" />
   <SolidColorBrush x:Key="Pg.Divider" Color="#343946" />
+  <!-- Downgrade: a second colour, so going back never looks like updating. -->
+  <SolidColorBrush x:Key="Pg.Down" Color="#FF9B7A" />
+  <SolidColorBrush x:Key="Pg.DownHover" Color="#FFB39A" />
+  <SolidColorBrush x:Key="Pg.OnDown" Color="#2A0E05" />
+  <SolidColorBrush x:Key="Pg.DownBg" Color="#3A1F17" />
+  <SolidColorBrush x:Key="Pg.DownText" Color="#FFD9CC" />
+  <SolidColorBrush x:Key="Pg.DownBorder" Color="#8A4A38" />
 </ResourceDictionary>

@@ -51,29 +51,40 @@ public partial class SettingsWindow : Window
 
         AutoUpdate.IsChecked = AppState.Settings.AutoUpdate;
         IncludeBeta.IsChecked = AppState.Settings.IncludeBeta;
-        AutoUpdate.IsCheckedChanged += (_, _) => AppState.Settings = AppState.Settings with { AutoUpdate = AutoUpdate.IsChecked == true };
+        AutoUpdate.IsCheckedChanged += (_, _) =>
+        {
+            // While updates are paused the box is only a picture of the pause; it changes nothing.
+            if (!AppState.Settings.UpdatesPaused) AppState.Settings = AppState.Settings with { AutoUpdate = AutoUpdate.IsChecked == true };
+        };
         IncludeBeta.IsCheckedChanged += (_, _) =>
         {
             AppState.Settings = AppState.Settings with { IncludeBeta = IncludeBeta.IsChecked == true };
             _main?.ChannelChanged();
         };
         Closing += (_, _) => AppState.Save();
+        RefreshPause();
     }
 
-    private async void OnCheck(object? sender, RoutedEventArgs e)
+    /// <summary>After a downgrade: the "updates are paused" line with Resume updates, and automatic install switched off.</summary>
+    public void RefreshPause()
     {
-        if (_main is null) return;
-        CheckButton.IsEnabled = false;
-        UpdateStatus.IsVisible = true;
-        UpdateStatus.Text = "Checking…";
-        try
-        {
-            UpdateStatus.Text = await _main.CheckForUpdateAsync(quiet: false);
-        }
-        finally
-        {
-            CheckButton.IsEnabled = true;
-        }
+        var paused = AppState.Settings.UpdatesPaused;
+        PausedRow.IsVisible = paused;
+        AutoUpdate.IsEnabled = !paused;
+        AutoUpdate.IsChecked = AppState.Settings.AutoUpdate;
+    }
+
+    private void OnUpdate(object? sender, RoutedEventArgs e) => _main?.ShowUpdate(this);
+
+    private void OnDowngrade(object? sender, RoutedEventArgs e)
+    {
+        if (_main is not null) new DowngradeWindow(_main).ShowDialog(this);
+    }
+
+    private void OnResume(object? sender, RoutedEventArgs e)
+    {
+        _main?.ResumeUpdates();
+        RefreshPause();
     }
 
     private void OnInfo(object? sender, RoutedEventArgs e) => new InfoWindow().ShowDialog(this);

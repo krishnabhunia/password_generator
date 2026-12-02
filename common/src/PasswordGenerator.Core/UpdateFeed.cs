@@ -6,6 +6,9 @@ public sealed record ReleaseAsset(string Name, string Url);
 
 public sealed record ReleaseInfo(AppVersion Version, string Tag, bool Prerelease, IReadOnlyList<ReleaseAsset> Assets, string Notes)
 {
+    /// <summary>When GitHub published the release; null when the feed did not say.</summary>
+    public DateTimeOffset? Published { get; init; }
+
     public ReleaseAsset? Asset(string name) =>
         Assets.FirstOrDefault(a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase));
 }
@@ -15,7 +18,11 @@ public static class UpdateFeed
 {
     public const string Owner = "krishnabhunia";
     public const string Repo = "password_generator";
+    public const int PageSize = 100;
     public const string ReleasesApi = "https://api.github.com/repos/" + Owner + "/" + Repo + "/releases?per_page=100";
+    /// <summary>One page of the whole release history (page 1 is the newest), for the Update and Downgrade windows.</summary>
+    public static string ReleasesApiPage(int page) =>
+        ReleasesApi + "&page=" + Math.Max(1, page).ToString(System.Globalization.CultureInfo.InvariantCulture);
     /// <summary>The newest full release, however many betas were published after it.</summary>
     public const string LatestApi = "https://api.github.com/repos/" + Owner + "/" + Repo + "/releases/latest";
     public const string ReleasesPage = "https://github.com/" + Owner + "/" + Repo + "/releases";
@@ -26,7 +33,10 @@ public static class UpdateFeed
 
     /// <summary>Releases with a version we understand; drafts and unknown tags are skipped.</summary>
     /// <remarks>Accepts GitHub's release list or a single release.</remarks>
-    public static IReadOnlyList<ReleaseInfo> Parse(string json)
+    public static IReadOnlyList<ReleaseInfo> Parse(string json) => Parse(json, out _);
+
+    /// <summary>The same, also telling how many entries GitHub sent, so the caller knows whether another page follows.</summary>
+    public static IReadOnlyList<ReleaseInfo> Parse(string json, out int entries)
     {
         var list = new List<ReleaseInfo>();
         using var doc = JsonDocument.Parse(json);
@@ -37,6 +47,7 @@ public static class UpdateFeed
             JsonValueKind.Object when doc.RootElement.TryGetProperty("tag_name", out _) => new[] { doc.RootElement },
             _ => Array.Empty<JsonElement>(),
         };
+        entries = items.Length;
         foreach (var r in items)
         {
             if (r.ValueKind != JsonValueKind.Object) continue;
@@ -52,15 +63,19 @@ public static class UpdateFeed
                     if (name.Length > 0 && url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
                         assets.Add(new ReleaseAsset(name, url));
                 }
-            list.Add(new ReleaseInfo(version, tag, Bool(r, "prerelease") || version.IsBeta, assets, Text(r, "body")));
+            list.Add(new ReleaseInfo(version, tag, Bool(r, "prerelease") || version.IsBeta, assets, Text(r, "body"))
+            {
+                Published = DateTimeOffset.TryParse(Text(r, "published_at"), System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal, out var published) ? published : null,
+            });
         }
         return list;
     }
 
-    /// <summary>The newest release above <paramref name="current"/>, or null. Betas only when asked for.</summary>
-    /// <summary>May this release be installed with the current "offer beta versions" choice?</summary>
+    /// <summary>May this release be offered at start-up with the current "offer beta versions" choice?</summary>
     public static bool Allowed(ReleaseInfo release, bool includeBeta) => includeBeta || !release.Prerelease;
 
+    /// <summary>The newest release above <paramref name="current"/>, or null. Betas only when asked for.</summary>
     public static ReleaseInfo? Pick(IEnumerable<ReleaseInfo> releases, AppVersion current, bool includeBeta) =>
         releases
             .Where(r => Allowed(r, includeBeta))

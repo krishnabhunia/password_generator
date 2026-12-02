@@ -13,6 +13,8 @@ public static class AppState
 
     public static string SettingsPath => Path.Combine(DataDir, "settings.json");
     public static string UpdatesDir => Path.Combine(DataDir, "updates");
+    /// <summary>Copies of the settings file, saved before each downgrade.</summary>
+    public static string BackupsDir => Path.Combine(DataDir, "backups");
     public static string LogPath => Path.Combine(DataDir, "app.log");
     /// <summary>The current password of the Change a password window, encrypted with the Windows sign-in.</summary>
     public static string CurrentPasswordPath => Path.Combine(DataDir, "current.bin");
