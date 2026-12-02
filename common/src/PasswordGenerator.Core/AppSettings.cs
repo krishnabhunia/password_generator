@@ -26,6 +26,8 @@ public sealed record AppSettings
     public int ClipboardClearSeconds { get; init; } = ClipboardClear.DefaultSeconds;
     /// <summary>Size, position and maximized state of the resizable windows, by window name. Null until one was closed.</summary>
     public IReadOnlyDictionary<string, WindowPlacement>? Windows { get; init; }
+    /// <summary>The part of the Change a password window's width the passwords pane gets; null until the divider was dragged.</summary>
+    public double? ChangeSplit { get; init; }
 
     public TypingDelays Delays() => new TypingDelays(CharDelayMs, TabDelayMs).Normalized();
 
@@ -37,6 +39,7 @@ public sealed record AppSettings
         CharDelayMs = Delays().CharMs,
         TabDelayMs = Delays().KeyMs,
         ClipboardClearSeconds = ClipboardClear.Normalize(ClipboardClearSeconds),
+        ChangeSplit = ChangeSplit is null ? null : PaneSplit.Normalize(ChangeSplit),
         Windows = Windows?.Where(w => !string.IsNullOrEmpty(w.Key) && w.Value is not null).Take(MaxWindows)
             .ToDictionary(w => w.Key, w => w.Value.Normalized()),
     };

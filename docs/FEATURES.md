@@ -42,7 +42,10 @@
 
 ## Window size
 - The main window and the Change a password window can be resized by dragging an edge, and maximized.
-- When a window gets wider, the left side keeps its width and the right side takes the extra room: the generated password in the main window, the typing order in the Change a password window. The one-column designs stretch across the window.
+- When the main window gets wider, the left side keeps its width and the generated password takes the extra room. The one-column designs stretch across the window.
+- In the Change a password window both sides grow with the window, and the divider between them can be dragged to give one side more room. The arrow keys move it too, and a double-click puts it back.
+- Neither side of that window gets narrower than its content needs, and the divider's place is remembered after a restart.
+- A new password longer than its box is shown on as many lines as it needs; it is never cut off.
 - The generated password's text grows with the window, up to one and a half times its size.
 - No window can be made smaller than its content needs, so nothing is ever cut off.
 - Size, position and the maximized state are remembered after a restart, for each design separately. A window whose remembered place is no longer on any screen opens centred.

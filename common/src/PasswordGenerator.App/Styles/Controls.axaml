@@ -47,6 +47,39 @@
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="8" />
   </Style>
+  <!-- The draggable divider between two panes: a see-through strip with a grip that lights up under the pointer. -->
+  <Style Selector="GridSplitter.pane">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Cursor" Value="SizeWestEast" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}">
+          <Border x:Name="PART_Grip" Width="3" Height="40" CornerRadius="2" HorizontalAlignment="Center" VerticalAlignment="Center"
+                  Background="{DynamicResource Pg.ControlBorder}" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="GridSplitter.pane:pointerover">
+    <Setter Property="Background" Value="{DynamicResource Pg.ChipOnBg}" />
+  </Style>
+  <Style Selector="GridSplitter.pane:pressed">
+    <Setter Property="Background" Value="{DynamicResource Pg.ChipOnBg}" />
+  </Style>
+  <Style Selector="GridSplitter.pane:focus-visible">
+    <Setter Property="Background" Value="{DynamicResource Pg.ChipOnBg}" />
+  </Style>
+  <Style Selector="GridSplitter.pane:pointerover /template/ Border#PART_Grip">
+    <Setter Property="Background" Value="{DynamicResource Pg.Accent}" />
+  </Style>
+  <Style Selector="GridSplitter.pane:pressed /template/ Border#PART_Grip">
+    <Setter Property="Background" Value="{DynamicResource Pg.Accent}" />
+  </Style>
+  <Style Selector="GridSplitter.pane:focus-visible /template/ Border#PART_Grip">
+    <Setter Property="Background" Value="{DynamicResource Pg.Accent}" />
+  </Style>
+
   <Style Selector="Border.divider">
     <Setter Property="Height" Value="1" />
     <Setter Property="Background" Value="{DynamicResource Pg.Divider}" />

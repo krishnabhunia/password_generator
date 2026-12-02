@@ -1,6 +1,8 @@
 using System.Text;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Media;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using PasswordGenerator.Core;
@@ -451,7 +453,7 @@ public static class SmokeTest
         window.Sizer.Reset();
         await Settle();
 
-        // The Change a password window: the typing pane takes the extra width, and the size comes back after closing.
+        // The Change a password window: both panes share the extra width, the divider can be dragged, and size and divider come back after closing.
         var change = window.ShowChangePassword(new SampleTyper(), new ClipboardGuard(new SampleClipboard()));
         change.Sizer.Reset();
         change.ViewModel.Current = "Old-Sample-1!";
@@ -470,12 +472,19 @@ public static class SmokeTest
         var large = change.ClientSize;
         Check(change, "Resize Change a password", failures, limitHeight: false);
         var extra = large.Width - small.Width;
+        var smallLeft = PaneSplit.PasswordsMin * small.Width / ChangePasswordWindow.SmallestWidth;
         if (target is null || current is null) failures.Add("Resize Change a password: the panes were not found");
         else
         {
-            if (Math.Abs(target.Bounds.Width - targetWidth - extra) > 2) failures.Add($"Resize Change a password: the window is {extra:0} wider but the typing pane got {target.Bounds.Width - targetWidth:0} more");
-            if (Math.Abs(current.Bounds.Width - currentWidth) > 0.5) failures.Add("Resize Change a password: the passwords pane changed its width");
+            // Design B: both panes grow, in the proportion of their smallest widths (480 : 500).
+            var left = PaneSplit.PasswordsWidth(null, large.Width);
+            if (Math.Abs(change.PasswordsPaneWidth - left) > 1 || Math.Abs(change.TypingPaneWidth - (large.Width - left)) > 1)
+                failures.Add($"Resize Change a password: at {large.Width:0} wide the panes are {change.PasswordsPaneWidth:0} and {change.TypingPaneWidth:0}, expected {left:0} and {large.Width - left:0}");
+            var grew = left - smallLeft;
+            if (Math.Abs(current.Bounds.Width - currentWidth - grew) > 2) failures.Add($"Resize Change a password: the passwords pane is {grew:0} wider but its box got {current.Bounds.Width - currentWidth:0} more");
+            if (Math.Abs(target.Bounds.Width - targetWidth - (extra - grew)) > 2) failures.Add($"Resize Change a password: the typing pane is {extra - grew:0} wider but its content got {target.Bounds.Width - targetWidth:0} more");
         }
+        var dividerAt = await DividerRules(change, large, failures, log);
         // With the longest typing order the window must still hold everything.
         while (change.ViewModel.Steps.Count < TypingOrder.MaxSteps) change.ViewModel.Adders[change.ViewModel.Steps.Count % change.ViewModel.Adders.Count].Command.Execute(null);
         await Settle();
@@ -492,6 +501,7 @@ public static class SmokeTest
         await Settle();
         if (Math.Abs(reopened.ClientSize.Width - large.Width) > 1 || Math.Abs(reopened.ClientSize.Height - large.Height) > 1)
             failures.Add($"Resize Change a password: reopened at {reopened.ClientSize.Width:0}x{reopened.ClientSize.Height:0}, expected {large.Width:0}x{large.Height:0}");
+        await DividerRemembered(reopened, vm, dividerAt, large, dir, failures);
         reopened.Sizer.Reset();
         reopened.ViewModel.Current = "";
         await Settle();
@@ -530,6 +540,136 @@ public static class SmokeTest
         settings.Close();
         await Settle();
         log.AppendLine($"Resize Info: {InfoWindow.SmallestWidth:0}x{InfoWindow.SmallestHeight:0} to {infoSize.Width:0}x{infoSize.Height:0}, remembered after closing");
+    }
+
+    private static void Drag(GridSplitter divider, double by)
+    {
+        // The same events a real drag with the mouse raises on the divider.
+        divider.RaiseEvent(new VectorEventArgs { RoutedEvent = Thumb.DragStartedEvent });
+        divider.RaiseEvent(new VectorEventArgs { RoutedEvent = Thumb.DragDeltaEvent, Vector = new Vector(by, 0) });
+        divider.RaiseEvent(new VectorEventArgs { RoutedEvent = Thumb.DragCompletedEvent, Vector = new Vector(by, 0) });
+    }
+
+    /// <summary>
+    /// The divider of the Change a password window: it can be dragged and moved with the arrow keys, neither
+    /// pane gets narrower than its smallest width, and the place is saved as a share of the width.
+    /// Returns the passwords pane's width the divider was left at (0 when it could not be moved).
+    /// </summary>
+    private static async Task<double> DividerRules(ChangePasswordWindow change, Size large, List<string> failures, StringBuilder log)
+    {
+        const string name = "Divider";
+        if (change.FindControl<GridSplitter>("Divider") is not { } divider)
+        {
+            failures.Add($"{name}: not found");
+            return 0;
+        }
+        if (Math.Abs(change.SplitShare - PaneSplit.Default) > 0.0001 || AppState.Settings.ChangeSplit is not null)
+            failures.Add($"{name}: the share is {change.SplitShare:0.000} before the first drag, expected the default");
+        var start = change.PasswordsPaneWidth;
+        var room = large.Width - PaneSplit.TypingMin - start;
+        var step = Math.Floor(Math.Min(120, room / 2));
+        if (step < 4)
+        {
+            log.AppendLine($"Divider: no room to move at {large.Width:0} wide");
+            return 0;
+        }
+
+        Drag(divider, step);
+        await Settle();
+        if (Math.Abs(change.PasswordsPaneWidth - (start + step)) > 1.5)
+            failures.Add($"{name}: dragged {step:0} to the right, the passwords pane went from {start:0} to {change.PasswordsPaneWidth:0}");
+        if (AppState.Settings.ChangeSplit is not { } saved || Math.Abs(saved - change.PasswordsPaneWidth / large.Width) > 0.002)
+            failures.Add($"{name}: the place was saved as {AppState.Settings.ChangeSplit:0.000}, expected {change.PasswordsPaneWidth / large.Width:0.000}");
+        Check(change, name + " (dragged)", failures, limitHeight: false);
+
+        // Neither pane gets narrower than its smallest width, however far the divider is dragged.
+        Drag(divider, 5000);
+        await Settle();
+        if (Math.Abs(change.TypingPaneWidth - PaneSplit.TypingMin) > 1) failures.Add($"{name}: dragged far right, the typing pane is {change.TypingPaneWidth:0}, expected {PaneSplit.TypingMin:0}");
+        Check(change, name + " (far right)", failures, limitHeight: false);
+        Drag(divider, -5000);
+        await Settle();
+        if (Math.Abs(change.PasswordsPaneWidth - PaneSplit.PasswordsMin) > 1) failures.Add($"{name}: dragged far left, the passwords pane is {change.PasswordsPaneWidth:0}, expected {PaneSplit.PasswordsMin:0}");
+        Check(change, name + " (far left)", failures, limitHeight: false);
+
+        // The arrow keys move it while it has the focus.
+        var keys = Math.Min(20, room);
+        divider.Focus();
+        divider.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Right });
+        divider.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyUpEvent, Key = Key.Right });
+        await Settle();
+        if (Math.Abs(change.PasswordsPaneWidth - (PaneSplit.PasswordsMin + keys)) > 1.5)
+            failures.Add($"{name}: the right arrow key moved the passwords pane to {change.PasswordsPaneWidth:0}, expected {PaneSplit.PasswordsMin + keys:0}");
+
+        // A double-click goes back to the default place.
+        change.ResetSplit();
+        await Settle();
+        if (Math.Abs(change.PasswordsPaneWidth - start) > 1 || AppState.Settings.ChangeSplit is not null)
+            failures.Add($"{name}: after going back the passwords pane is {change.PasswordsPaneWidth:0}, expected {start:0}");
+
+        // Left where the first drag put it, for the check after closing.
+        Drag(divider, step);
+        await Settle();
+        log.AppendLine($"Divider: dragged from {start:0} to {change.PasswordsPaneWidth:0} of {large.Width:0}, kept inside {PaneSplit.PasswordsMin:0} and {large.Width - PaneSplit.TypingMin:0}, arrow keys and going back work");
+        return change.PasswordsPaneWidth;
+    }
+
+    /// <summary>After closing and opening again the divider is where it was; a long new password wraps instead of being cut off.</summary>
+    private static async Task DividerRemembered(ChangePasswordWindow reopened, MainViewModel vm, double dividerAt, Size large, string dir, List<string> failures)
+    {
+        const string name = "Divider";
+        if (dividerAt > 0)
+        {
+            if (Math.Abs(reopened.PasswordsPaneWidth - dividerAt) > 1)
+                failures.Add($"{name}: reopened with the passwords pane {reopened.PasswordsPaneWidth:0} wide, expected {dividerAt:0}");
+            var onDisk = SettingsStore.Load(AppState.SettingsPath).ChangeSplit;
+            if (onDisk is null || Math.Abs(onDisk.Value - dividerAt / large.Width) > 0.002)
+                failures.Add($"{name}: the settings file holds {onDisk:0.000}, expected {dividerAt / large.Width:0.000}");
+            Save(reopened, Path.Combine(dir, "divider-change.png"));
+
+            // In the smallest window both panes are at their smallest widths, and a click on the divider must not lose the share.
+            var share = reopened.SplitShare;
+            var size = reopened.ClientSize;
+            reopened.Sizer.Resize(ChangePasswordWindow.SmallestWidth, size.Height);
+            await Settle();
+            if (Math.Abs(reopened.ClientSize.Width - ChangePasswordWindow.SmallestWidth) <= 1)
+            {
+                if (Math.Abs(reopened.PasswordsPaneWidth - PaneSplit.PasswordsMin) > 1 || Math.Abs(reopened.TypingPaneWidth - PaneSplit.TypingMin) > 1)
+                    failures.Add($"{name}: in the smallest window the panes are {reopened.PasswordsPaneWidth:0} and {reopened.TypingPaneWidth:0}");
+                if (reopened.FindControl<GridSplitter>("Divider") is { } divider) Drag(divider, 0);
+                await Settle();
+                if (Math.Abs(reopened.SplitShare - share) > 0.0001) failures.Add($"{name}: a click in the smallest window changed the share from {share:0.000} to {reopened.SplitShare:0.000}");
+            }
+            reopened.Sizer.Resize(size.Width, size.Height);
+            await Settle();
+            if (Math.Abs(reopened.PasswordsPaneWidth - dividerAt) > 1)
+                failures.Add($"{name}: back at {size.Width:0} wide the passwords pane is {reopened.PasswordsPaneWidth:0}, expected {dividerAt:0}");
+        }
+        reopened.ResetSplit();
+        await Settle();
+
+        // A new password longer than its box wraps onto more lines; nothing ends in "…".
+        if (reopened.FindControl<TextBlock>("NewText") is not { } text)
+        {
+            failures.Add($"{name}: the new password's text was not found");
+            return;
+        }
+        var oneLine = text.Bounds.Height;
+        reopened.Sizer.Resize(ChangePasswordWindow.SmallestWidth, reopened.ClientSize.Height);
+        vm.Length = 64;
+        reopened.ViewModel.ShowNew = true;
+        await Settle();
+        if (text.TextWrapping != TextWrapping.Wrap || text.TextTrimming != TextTrimming.None) failures.Add($"{name}: the new password does not wrap");
+        if (text.Bounds.Height < oneLine * 2 - 1) failures.Add($"{name}: 64 characters are {text.Bounds.Height:0} high, expected more than one line of {oneLine:0}");
+        if (text.Text != vm.Password) failures.Add($"{name}: the wrapped text is not the whole new password");
+        Check(reopened, name + " (64 characters shown)", failures, limitHeight: false);
+        Save(reopened, Path.Combine(dir, "change-long-password.png"));
+        reopened.ViewModel.ShowNew = false;
+        await Settle();
+        Check(reopened, name + " (64 characters hidden)", failures, limitHeight: false);
+        Reset(vm);
+        await Settle();
+        if (Math.Abs(text.Bounds.Height - oneLine) > 1) failures.Add($"{name}: back at 16 characters the text is {text.Bounds.Height:0} high, expected {oneLine:0}");
     }
 
     /// <summary>The wanted size, made to fit the screen the window is on: a remembered size never opens larger than its screen.</summary>

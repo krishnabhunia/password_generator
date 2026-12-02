@@ -1,5 +1,11 @@
 # What's new
 
+## 1.5.0
+- Change a password: the divider between the passwords and the typing order can now be dragged. The arrow keys move it too, and a double-click puts it back.
+- Both sides of that window now grow with the window, so a long password has room as soon as the window is wider or maximized.
+- A new password longer than its box is shown on as many lines as it needs, instead of ending in three dots.
+- The divider's place is remembered after a restart.
+
 ## 1.4.0
 - The main window and the Change a password window can now be resized and maximized.
 - A wider window gives the extra room to the right side: the generated password, or the typing order.
