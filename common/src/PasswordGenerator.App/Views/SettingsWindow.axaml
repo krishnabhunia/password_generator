@@ -23,14 +23,25 @@
           <TextBlock TextWrapping="Wrap" Text="Install updates automatically in the background" />
         </CheckBox>
         <CheckBox x:Name="IncludeBeta">
-          <TextBlock TextWrapping="Wrap" Text="Also offer beta (test) versions" />
+          <!-- For the check at every start and the Update button; the Update window always lists both kinds. -->
+          <TextBlock TextWrapping="Wrap" Text="Also offer beta (test) versions at start-up" />
         </CheckBox>
-        <Grid ColumnDefinitions="Auto,*" Margin="0,4,0,0">
-          <Button x:Name="CheckButton" Classes="secondary" Height="34" Padding="14,0" Click="OnCheck">
-            <TextBlock Text="Check for updates now" />
+        <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0">
+          <Button x:Name="UpdateButton" Classes="secondary" Height="34" Padding="14,0" Click="OnUpdate">
+            <TextBlock Text="Update…" />
+          </Button>
+          <Button x:Name="DowngradeButton" Classes="secondary" Height="34" Padding="14,0" Click="OnDowngrade">
+            <TextBlock Text="Downgrade…" />
+          </Button>
+        </StackPanel>
+        <!-- Shown after a downgrade, until the user resumes -->
+        <Grid x:Name="PausedRow" ColumnDefinitions="*,Auto" Margin="0,4,0,0" IsVisible="False">
+          <TextBlock Classes="sub" TextWrapping="Wrap" VerticalAlignment="Center"
+                     Text="Updates are paused after a downgrade. Nothing is offered or installed until you resume them." />
+          <Button x:Name="ResumeButton" Grid.Column="1" Classes="secondary" Height="34" Padding="14,0" Margin="12,0,0,0" Click="OnResume">
+            <TextBlock Text="Resume updates" />
           </Button>
         </Grid>
-        <TextBlock x:Name="UpdateStatus" Classes="sub" TextWrapping="Wrap" IsVisible="False" />
       </StackPanel>
     </Border>
 

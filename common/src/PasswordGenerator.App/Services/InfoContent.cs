@@ -72,9 +72,11 @@ public static class InfoContent
         - Typing changes nothing in the app: the current password stays until you change it yourself, and the new password stays until you press New or Regenerate.
         - A window that runs as administrator does not accept typing from a normal program.
         ## Updates
-        - At every start the app asks GitHub Releases whether a newer version exists. That is its only network use.
+        - At every start the app asks GitHub Releases whether a newer version exists, and the Update and Downgrade windows read the list of releases. That is its only network use.
         - A download is checked against its SHA-256 before it is installed.
         - The portable file replaces itself; the installed version runs the set-up program silently.
+        - Updating and downgrading are two separate pipelines. The Update window lists only newer versions, the Downgrade window only older ones.
+        - A downgrade saves a copy of the settings file in the backups folder next to the settings, then pauses updates until you press Resume updates. The stored current password is not copied.
         ## Built with
         - C# on .NET 10 with the Avalonia UI toolkit, published as one self-contained file.
         - Fonts: Inter for text and JetBrains Mono for the password (both under the SIL Open Font License).
