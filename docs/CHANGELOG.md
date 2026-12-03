@@ -1,5 +1,12 @@
 # What's new
 
+## 1.7.0
+- Main window, Two-pane Light and Two-pane Dark: the divider between the choices and the password can now be dragged. It shows a grip and lights up when you point at it.
+- Both sides of the main window now grow when you make it wider or maximize it. The password's text grows with its own side.
+- Neither side gets smaller than it needs, so nothing is cut off.
+- Each design remembers its own divider place after a restart. Double-click the divider to put it back.
+- Fluent Light and Compact have one column and stay as they are.
+
 ## 1.6.0
 - Change a password: the divider between the passwords and the typing order can now be dragged. It shows a grip and lights up when you point at it.
 - Both sides of that window now grow when you make it wider or maximize it, so a long new password has room.

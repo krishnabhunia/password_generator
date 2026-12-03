@@ -543,9 +543,14 @@ public static class SmokeTest
             if (wider < 20 && design.Width < 900) failures.Add($"{name}: the window did not get wider ({big.Width:0})");
             Check(window, name, failures, limitHeight: false);
             // Design A: the password takes the extra width, and its text grows with the window up to 1.5 times.
-            if (Math.Abs(list.Bounds.Width - listWidth - wider) > 2)
-                failures.Add($"{name}: the window is {wider:0} wider but the password got {list.Bounds.Width - listWidth:0} more");
-            var font = WindowPlacements.TextSize(baseFont, big.Width, design.Width);
+            // In the Two-pane designs (divider B) both panes share the extra width, and the text follows the password pane.
+            var twoPane = window.DesignHost.Content as TwoPaneView;
+            var passwordShare = twoPane is null ? 1 : 1 - twoPane.Divider.DefaultSplit;
+            if (Math.Abs(list.Bounds.Width - listWidth - wider * passwordShare) > 2)
+                failures.Add($"{name}: the window is {wider:0} wider but the password got {list.Bounds.Width - listWidth:0} more, expected {wider * passwordShare:0}");
+            var font = twoPane is null
+                ? WindowPlacements.TextSize(baseFont, big.Width, design.Width)
+                : WindowPlacements.TextSize(baseFont, twoPane.PwdPane.Bounds.Width, twoPane.SmallestPasswordPaneWidth);
             if (Math.Abs(list.FontSize - font) > 0.01) failures.Add($"{name}: the password's text is {list.FontSize} at width {big.Width:0}, expected {font}");
             if (list.FontSize > baseFont * WindowPlacements.MaxTextScale + 0.01) failures.Add($"{name}: the password's text grew past 1.5 times");
             Save(window, Path.Combine(dir, $"resized-{design.Id}.png"));
@@ -645,6 +650,8 @@ public static class SmokeTest
         window.Sizer.Reset();
         await Settle();
 
+        await MainDividerRules(window, vm, dir, failures, log);
+
         // The Change a password window (design B, 3 Dec 2026): both panes share the extra width, the divider
         // between them can be dragged within the smallest widths, and size and divider come back after closing.
         var change = window.ShowChangePassword(new SampleTyper(), new ClipboardGuard(new SampleClipboard()));
@@ -655,7 +662,7 @@ public static class SmokeTest
         var small = change.ClientSize;
         var target = change.FindControl<TextBlock>("TargetText");
         var current = change.FindControl<TextBox>("CurrentBox");
-        var divider = change.FindControl<GridSplitter>("Divider");
+        var divider = change.FindControl<GridSplitter>("DividerSplitter");
         var targetWidth = target?.Bounds.Width ?? 0;
         var currentWidth = current?.Bounds.Width ?? 0;
         if (!change.CanResize) failures.Add("Resize Change a password: the window cannot be resized");
@@ -790,6 +797,109 @@ public static class SmokeTest
         settings.Close();
         await Settle();
         log.AppendLine($"Resize Info: {InfoWindow.SmallestWidth:0}x{InfoWindow.SmallestHeight:0} to {infoSize.Width:0}x{infoSize.Height:0}, remembered after closing");
+    }
+
+    /// <summary>
+    /// The main window's Two-pane designs (divider B, 3 Dec 2026): both panes share the extra width, the divider
+    /// moves within the smallest widths, a double-click puts it back, and each design remembers its own place.
+    /// </summary>
+    private static async Task MainDividerRules(MainWindow window, MainViewModel vm, string dir, List<string> failures, StringBuilder log)
+    {
+        var done = new List<string>();
+        foreach (var design in DesignInfo.All)
+        {
+            window.ApplyDesign(design.Id);
+            window.Sizer.Reset();
+            Reset(vm);
+            await Settle();
+            if (window.DesignHost.Content is not TwoPaneView view)
+            {
+                if (window.GetVisualDescendants().OfType<GridSplitter>().Any()) failures.Add($"Divider {design.Id}: a one-column design has a divider");
+                continue;
+            }
+            var name = "Divider " + design.Id;
+            var pane = view.Divider;
+            var choices = (Control)view.Panes.Children[0];
+            var password = view.PwdPane;
+            var splitter = view.DividerSplitter;
+            var share = pane.DefaultSplit;
+            var choicesMin = choices.Bounds.Width;
+            var passwordMin = password.Bounds.Width;
+            if (Math.Abs(choicesMin - TwoPaneView.MinChoicesWidth) > 1)
+                failures.Add($"{name}: at the smallest size the choices pane is {choicesMin:0} wide, expected {TwoPaneView.MinChoicesWidth:0}");
+
+            // At the smallest size the divider cannot move.
+            DragDivider(splitter, 150);
+            await Settle();
+            if (Math.Abs(choices.Bounds.Width - choicesMin) > 0.5 || window.Sizer.Split != 0)
+                failures.Add($"{name}: at the smallest size a drag moved it (choices {choicesMin:0} to {choices.Bounds.Width:0})");
+
+            var small = window.ClientSize;
+            var wanted = OnScreen(window, small.Width + 260, small.Height + 60);
+            window.Sizer.Resize(wanted.Width, wanted.Height);
+            await Settle();
+            var extra = window.ClientSize.Width - small.Width;
+            var gotLeft = choices.Bounds.Width - choicesMin;
+            var gotRight = password.Bounds.Width - passwordMin;
+            if (Math.Abs(gotLeft - extra * share) > 2 || Math.Abs(gotRight - extra * (1 - share)) > 2)
+                failures.Add($"{name}: the window is {extra:0} wider; the choices got {gotLeft:0} and the password {gotRight:0}, expected about {extra * share:0} and {extra * (1 - share):0}");
+
+            // A mouse drag moves it; it stops at each pane's smallest width.
+            var keyStep = Math.Max(1, splitter.KeyboardIncrement);
+            var move = Math.Floor(Math.Min(gotRight * 0.75, 200) / keyStep) * keyStep;
+            var leftBefore = choices.Bounds.Width;
+            var how = DragDivider(splitter, move);
+            if (how != "mouse") failures.Add($"{name}: a mouse drag did not move it (moved by {how})");
+            await Settle();
+            if (Math.Abs(choices.Bounds.Width - leftBefore - move) > 2)
+                failures.Add($"{name}: dragged {move:0} to the right, the choices grew {choices.Bounds.Width - leftBefore:0}");
+            if (!(window.Sizer.Split > share)) failures.Add($"{name}: after a drag the remembered share is {window.Sizer.Split:0.000}");
+            DragDivider(splitter, 5000);
+            await Settle();
+            if (password.Bounds.Width < passwordMin - 0.5) failures.Add($"{name}: dragged far right, the password pane went below its smallest width ({password.Bounds.Width:0} < {passwordMin:0})");
+            Check(window, name + " far right", failures, limitHeight: false);
+            DragDivider(splitter, -5000);
+            await Settle();
+            if (choices.Bounds.Width < choicesMin - 0.5) failures.Add($"{name}: dragged far left, the choices went below their smallest width ({choices.Bounds.Width:0} < {choicesMin:0})");
+            Check(window, name + " far left", failures, limitHeight: false);
+            splitter.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, null!));
+            await Settle();
+            if (window.Sizer.Split != 0 || Math.Abs(pane.CurrentSplit - share) > 0.002)
+                failures.Add($"{name}: a double-click did not put it back (share {pane.CurrentSplit:0.000})");
+
+            // The place is remembered per design: another design and back, and in the settings file.
+            DragDivider(splitter, move);
+            await Settle();
+            var dragged = window.Sizer.Split;
+            var splitBefore = pane.CurrentSplit;
+            vm.Length = 64;
+            await Settle();
+            Check(window, name + " (64 characters)", failures, limitHeight: false);
+            Save(window, Path.Combine(dir, $"divider-{design.Id}.png"));
+            Reset(vm);
+            window.ApplyDesign(DesignInfo.All.First(d => d.Width != design.Width).Id);
+            await Settle();
+            if (window.GetVisualDescendants().OfType<GridSplitter>().Any()) failures.Add($"{name}: the one-column design shows a divider");
+            window.ApplyDesign(design.Id);
+            await Settle();
+            if (window.DesignHost.Content is not TwoPaneView back || Math.Abs(back.Divider.CurrentSplit - splitBefore) > 0.002)
+                failures.Add($"{name}: back in the design the share is {(window.DesignHost.Content as TwoPaneView)?.Divider.CurrentSplit:0.000}, expected {splitBefore:0.000}");
+            window.Sizer.Save();
+            var saved = AppState.Settings.Windows?.GetValueOrDefault(WindowPlacements.MainKey(design.Id));
+            if (saved is null || Math.Abs(saved.Split - dragged) > 0.0005)
+                failures.Add($"{name}: the settings hold share {saved?.Split:0.000}, expected {dragged:0.000}");
+
+            // A reset of the window puts the divider back too.
+            window.Sizer.Reset();
+            await Settle();
+            if (window.DesignHost.Content is TwoPaneView reset && Math.Abs(reset.Divider.CurrentSplit - share) > 0.002)
+                failures.Add($"{name}: a reset of the window did not put the divider back");
+            done.Add($"{design.Id}: panes grew {gotLeft:0} + {gotRight:0}, moved {move:0} px by {how} (share {dragged:0.000})");
+        }
+        window.ApplyDesign(DesignInfo.All[0].Id);
+        window.Sizer.Reset();
+        await Settle();
+        log.AppendLine("Divider main window: " + string.Join("; ", done) + "; kept within the smallest widths, reset by double-click, remembered per design");
     }
 
     /// <summary>
