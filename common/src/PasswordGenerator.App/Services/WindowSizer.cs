@@ -119,6 +119,7 @@ public sealed class WindowSizer
             Width = _normalSize.Width,
             Height = _normalAuto ? 0 : SavedHeight(),
             Maximized = _window.WindowState == WindowState.Maximized,
+            Split = Split,
         };
         AppState.Settings = AppState.Settings with { Windows = WindowPlacements.With(AppState.Settings.Windows, _key, placement) };
     }
@@ -144,8 +145,15 @@ public sealed class WindowSizer
         Apply(null);
     }
 
+    /// <summary>
+    /// For a window with a draggable divider: the left pane's share (0 = where it starts). Loaded by <see cref="Use"/>
+    /// and saved with the placement.
+    /// </summary>
+    public double Split { get; set; }
+
     private void Apply(WindowPlacement? saved)
     {
+        Split = saved?.Split ?? 0;
         var screens = Screens();
         var width = Math.Max(saved?.Width ?? 0, _minWidth);
         var height = saved?.Height ?? 0; // 0: the height follows the content

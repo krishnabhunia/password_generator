@@ -197,13 +197,20 @@ public sealed class ChangePasswordViewModel : ObservableObject
     public bool ShowNew
     {
         get => _showNew;
-        set { if (Set(ref _showNew, value)) { Raise(nameof(ShowNewLabel)); Raise(nameof(NewDisplay)); } }
+        set { if (Set(ref _showNew, value)) { Raise(nameof(ShowNewLabel)); Raise(nameof(NewDisplay)); Raise(nameof(NewDisplayWrapped)); } }
     }
 
     public string ShowNewLabel => _showNew ? "Hide" : "Show";
     /// <summary>The generator's password. Typing it does not replace it; it stays until New or Regenerate is pressed.</summary>
     public string NewPassword => _main.Password;
     public string NewDisplay => _showNew ? NewPassword : string.Concat(Enumerable.Repeat(Mask, NewPassword.Length));
+
+    /// <summary>
+    /// <see cref="NewDisplay"/> with a zero-width space after every character, so a long password wraps at any
+    /// character and fills each line, instead of only after punctuation, where a break looks like a space.
+    /// Shown only; Copy and typing use the password itself.
+    /// </summary>
+    public string NewDisplayWrapped => string.Join('\u200B', NewDisplay.EnumerateRunes().Select(r => r.ToString()));
     public string NewHint => _main.Password.Length == 0 ? "no elements are switched on" : $"from the generator, {_main.Password.Length} characters";
     public string StoreNote => _store.CanStore
         ? "Kept after a restart, locked with your Windows sign-in. It changes only when you change it."
@@ -381,6 +388,7 @@ public sealed class ChangePasswordViewModel : ObservableObject
         if (e.PropertyName != nameof(MainViewModel.Password)) return;
         NewCopied = false; // the button speaks about the password on screen; the note still describes the clipboard
         Raise(nameof(NewDisplay));
+        Raise(nameof(NewDisplayWrapped));
         Raise(nameof(NewHint));
         Changed();
     }

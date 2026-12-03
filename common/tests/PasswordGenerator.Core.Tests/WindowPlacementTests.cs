@@ -151,4 +151,42 @@ public class WindowPlacementTests
         Assert.Equal(WindowPlacements.MaxCoordinate, settings.Windows["Change"].X);
         Assert.False(settings.Windows.ContainsKey("Info"));
     }
+
+    [Theory]
+    [InlineData(600, 600, 0.5)]                // dragged to the middle
+    [InlineData(800, 400, 706.0 / 1200)] // right pane kept at its smallest width (494)
+    [InlineData(300, 900, 480.0 / 1200)]       // left pane kept at its smallest width (480)
+    public void Divider_share_stays_inside_the_smallest_widths(double left, double right, double expected)
+    {
+        Assert.Equal(expected, WindowPlacements.SplitShare(left, right, 480, 494, 0.49), 4);
+    }
+
+    [Fact]
+    public void Divider_without_room_keeps_the_default()
+    {
+        Assert.Equal(0.49, WindowPlacements.SplitShare(480, 494, 480, 494, 0.49));
+        Assert.Equal(0.49, WindowPlacements.SplitShare(0, 0, 480, 494, 0.49));
+        Assert.Equal(0.49, WindowPlacements.SplitShare(double.NaN, 500, 480, 494, 0.49));
+    }
+
+    [Fact]
+    public void Divider_share_is_saved_and_brought_into_range()
+    {
+        Assert.Equal(0, new WindowPlacement().Split);
+        Assert.Equal(1, new WindowPlacement { Split = 7 }.Normalized().Split);
+        Assert.Equal(0, new WindowPlacement { Split = -1 }.Normalized().Split);
+        Assert.Equal(0, new WindowPlacement { Split = double.NaN }.Normalized().Split);
+        var path = Path.Combine(Path.GetTempPath(), "pwg-split-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var settings = new AppSettings { Windows = WindowPlacements.With(null, WindowPlacements.ChangeKey, new WindowPlacement { Width = 1300, Split = 0.6 }) };
+            Assert.True(SettingsStore.Save(path, settings));
+            Assert.Equal(0.6, SettingsStore.Load(path).Windows![WindowPlacements.ChangeKey].Split, 6);
+            Assert.Equal(0, JsonSerializer.Deserialize<AppSettings>("{\"Windows\":{\"Change\":{\"Width\":1200}}}")!.Normalized().Windows!["Change"].Split);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 }
