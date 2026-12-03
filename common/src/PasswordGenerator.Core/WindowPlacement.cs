@@ -13,6 +13,11 @@ public sealed record WindowPlacement
     public double Width { get; init; }
     public double Height { get; init; }
     public bool Maximized { get; init; }
+    /// <summary>
+    /// For a window with a draggable divider: the left pane's share of the two panes' width (0 to 1).
+    /// 0 means the divider is where it starts.
+    /// </summary>
+    public double Split { get; init; }
 
     /// <summary>The same placement with impossible values removed; a damaged settings file can hold anything.</summary>
     public WindowPlacement Normalized() => this with
@@ -21,6 +26,7 @@ public sealed record WindowPlacement
         Y = Math.Clamp(Y, -WindowPlacements.MaxCoordinate, WindowPlacements.MaxCoordinate),
         Width = WindowPlacements.Size(Width),
         Height = WindowPlacements.Size(Height),
+        Split = double.IsFinite(Split) ? Math.Clamp(Split, 0, 1) : 0,
     };
 }
 
@@ -85,6 +91,17 @@ public static class WindowPlacements
     /// <summary>A font size grown by <see cref="TextScale"/>, in half steps so it does not flicker while dragging.</summary>
     public static double TextSize(double baseSize, double width, double smallestWidth) =>
         Math.Round(baseSize * TextScale(width, smallestWidth) * 2, MidpointRounding.AwayFromZero) / 2;
+
+    /// <summary>
+    /// The left pane's share of two panes after a drag of the divider, kept inside the smallest widths of both.
+    /// Returns the default share when the panes have no room to move.
+    /// </summary>
+    public static double SplitShare(double left, double right, double minLeft, double minRight, double defaultShare)
+    {
+        var total = left + right;
+        if (!(total > 0) || !double.IsFinite(total) || total <= minLeft + minRight + 0.5) return defaultShare;
+        return Math.Clamp(left, minLeft, total - minRight) / total;
+    }
 
     /// <summary>The saved placements with one added or replaced.</summary>
     public static IReadOnlyDictionary<string, WindowPlacement> With(IReadOnlyDictionary<string, WindowPlacement>? all, string key, WindowPlacement? placement)
