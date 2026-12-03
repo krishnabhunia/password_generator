@@ -16,7 +16,7 @@ public sealed class UpdatePipeline(UpdateService updates)
     {
         if (release.Version.CompareTo(BuildInfo.Version) <= 0)
             throw new InvalidOperationException($"Version {release.Version} is not newer than the installed one. Use the Downgrade window for older versions.");
-        var file = await updates.FetchAsync(release, progress, ct);
+        var file = await updates.FetchChosenAsync(release, progress, ct);
         ct.ThrowIfCancellationRequested();
         progress.Report(InstallStep.Install);
         AppState.Save();
@@ -46,7 +46,7 @@ public sealed class DowngradePipeline(UpdateService updates)
         AppState.Save();
         BackupFile = SettingsBackup.Save(AppState.SettingsPath, AppState.BackupsDir, BuildInfo.Version, DateTime.UtcNow);
 
-        var file = await updates.FetchAsync(release, progress, ct);
+        var file = await updates.FetchChosenAsync(release, progress, ct);
         ct.ThrowIfCancellationRequested();
 
         progress.Report(InstallStep.Install);

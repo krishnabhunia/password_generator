@@ -39,8 +39,8 @@ public sealed class VersionRowVm(VersionChoice choice, bool isDowngrade)
     public string Channel => Choice.IsBeta ? "Beta" : "Release";
     public bool Latest => Choice.Latest;
     public bool CanInstall => Choice.CanInstall;
-    public bool HasNote => Choice.Blocked is not null;
-    public string Note => Choice.Blocked ?? "";
+    public bool HasNote => Note.Length > 0;
+    public string Note => Choice.Blocked ?? Choice.Warning ?? "";
     public string Date { get; } = VersionLists.DateText(choice.Release);
     /// <summary>What a screen reader says for the line.</summary>
     public string Spoken => $"{Version}, {Channel}{(Latest ? ", latest" : "")}{(Date.Length > 0 ? ", " + Date : "")}{(HasNote ? ". " + Note : "")}";

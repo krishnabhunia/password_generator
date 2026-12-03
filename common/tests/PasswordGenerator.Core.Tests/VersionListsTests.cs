@@ -138,6 +138,18 @@ public class VersionListsTests
     }
 
     [Fact]
+    public void Downgrade_lines_from_before_the_pause_say_so_and_can_still_be_chosen()
+    {
+        var feed = UpdateFeed.Parse("[" + string.Join(",", Release("1.5.1"), Release("1.5.0"), Release("1.5.0-beta002"), Release("1.4.0")) + "]");
+        var list = VersionLists.ForDowngrade(feed, V("1.6.0"), false);
+        Assert.Equal(new string?[] { null, null, VersionLists.NoPauseWarning, VersionLists.NoPauseWarning }, list.Select(c => c.Warning).ToArray());
+        Assert.All(list, c => Assert.True(c.CanInstall));
+        Assert.True(VersionLists.KeepsPause(V("1.5.0")));
+        Assert.False(VersionLists.KeepsPause(V("1.5.0-beta009")));
+        Assert.DoesNotContain(VersionLists.ForUpdate(feed, V("1.0.0"), false), c => c.Warning is not null);
+    }
+
+    [Fact]
     public void A_version_that_arrives_twice_is_listed_once()
     {
         var twice = Feed().Concat(UpdateFeed.Parse(Release("1.4.0"))).ToList();
@@ -266,11 +278,29 @@ public class SettingsBackupTests
         var start = new DateTime(2026, 12, 2, 10, 0, 0, DateTimeKind.Utc);
         string? last = null;
         for (var i = 0; i < SettingsBackup.Keep + 3; i++) last = SettingsBackup.Save(settings, backups, V("1.5.0"), start.AddMinutes(i));
-        Assert.Equal("settings-before-downgrade-v1.5.0-20261202-100700.json", Path.GetFileName(last));
+        Assert.Equal("settings-before-downgrade-20261202-100700-v1.5.0.json", Path.GetFileName(last));
         Assert.Equal(File.ReadAllText(settings), File.ReadAllText(last!));
         var kept = Directory.GetFiles(backups).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToArray();
         Assert.Equal(SettingsBackup.Keep, kept.Length);
-        Assert.Equal("settings-before-downgrade-v1.5.0-20261202-100300.json", kept[0]);
+        Assert.Equal("settings-before-downgrade-20261202-100300-v1.5.0.json", kept[0]);
+        Directory.Delete(dir, true);
+    }
+
+    [Fact]
+    public void A_new_copy_from_a_lower_version_is_never_the_one_removed()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "pwgen-tests-" + Guid.NewGuid().ToString("N"));
+        var settings = Path.Combine(dir, "settings.json");
+        var backups = Path.Combine(dir, "backups");
+        SettingsStore.Save(settings, new AppSettings());
+        var start = new DateTime(2026, 12, 2, 10, 0, 0, DateTimeKind.Utc);
+        for (var i = 0; i < SettingsBackup.Keep; i++) SettingsBackup.Save(settings, backups, V("1.6.0"), start.AddMinutes(i));
+        var newest = SettingsBackup.Save(settings, backups, V("1.5.0"), start.AddHours(1));
+        Assert.True(File.Exists(newest));
+        var kept = Directory.GetFiles(backups).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        Assert.Equal(SettingsBackup.Keep, kept.Length);
+        Assert.Equal("settings-before-downgrade-20261202-100100-v1.6.0.json", kept[0]);
+        Assert.Equal(Path.GetFileName(newest), kept[^1]);
         Directory.Delete(dir, true);
     }
 }

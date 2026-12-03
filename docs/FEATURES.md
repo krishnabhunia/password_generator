@@ -72,7 +72,8 @@
 - After a downgrade, updates are paused so the app does not update straight back. The main window shows "Updates paused" next to the version, and the older version says so once when it starts.
 - "Resume updates" in Settings ends the pause and puts automatic install back as it was.
 - A version without a file for this copy (portable or installed) is listed but cannot be chosen.
-- Versions older than 1.5.0 do not know the pause: they still show the Update button, but automatic install stays switched off.
+- Versions older than 1.5.0 do not know the pause. Their lines in the Downgrade window and the question before downgrading say so: they show the Update button again, but automatic install stays switched off.
+- Only one download runs at a time: choosing a version while a background download is running waits for it, and uses its file when it is the same version.
 
 ## Info
 - The version number is shown at the bottom of the main window.

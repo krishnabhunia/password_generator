@@ -23,7 +23,9 @@ public static class VersionDialogs
         {
             "A backup of your settings is saved first.",
             "Settings made only in newer versions may not carry back.",
-            "Automatic updates pause, so Password Generator does not update straight back.",
+            VersionLists.KeepsPause(target)
+                ? "Automatic updates pause, so Password Generator does not update straight back."
+                : $"v{target} was made before updates could be paused. Automatic install is switched off, but it shows the Update button again; ignore it until you want to go forward.",
         },
         "Downgrade to v" + target, isDowngrade: true);
 

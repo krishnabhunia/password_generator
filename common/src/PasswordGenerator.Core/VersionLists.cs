@@ -11,7 +11,8 @@ public enum DowngradeFilter { AllOlderVersion, OldBetaVersion, OldReleaseVersion
 /// <summary>One line of the Update or the Downgrade window.</summary>
 /// <param name="Latest">The newest full release (Update window only).</param>
 /// <param name="Blocked">Why this copy of the app cannot install it, or null when it can.</param>
-public sealed record VersionChoice(ReleaseInfo Release, bool Latest, string? Blocked)
+/// <param name="Warning">Something to know before choosing it, or null.</param>
+public sealed record VersionChoice(ReleaseInfo Release, bool Latest, string? Blocked, string? Warning = null)
 {
     public bool CanInstall => Blocked is null;
     public bool IsBeta => Release.Prerelease;
@@ -54,7 +55,19 @@ public static class VersionLists
     /// <summary>Every version older than <paramref name="current"/>, newest first.</summary>
     public static IReadOnlyList<VersionChoice> ForDowngrade(IEnumerable<ReleaseInfo> releases, AppVersion current, bool installedCopy) =>
         Distinct(releases).Where(r => r.Version.CompareTo(current) < 0)
-            .Select(r => new VersionChoice(r, false, WhyBlocked(r, installedCopy))).ToList();
+            .Select(r => new VersionChoice(r, false, WhyBlocked(r, installedCopy), KeepsPause(r.Version) ? null : NoPauseWarning)).ToList();
+
+    /// <summary>The first version that knows the pause after a downgrade.</summary>
+    public static readonly AppVersion PauseSince = new(1, 5, 0);
+
+    public const string NoPauseWarning = "Made before 1.5.0: it cannot pause updates, so it shows the Update button again";
+
+    /// <summary>
+    /// True when the version keeps the pause after a downgrade. Versions before 1.5.0 do not know it: they offer
+    /// the newer version again (automatic install stays off) and drop the pause when they save their settings.
+    /// Betas of 1.5.0 are counted as not knowing it, because not every one of them does.
+    /// </summary>
+    public static bool KeepsPause(AppVersion version) => version.CompareTo(PauseSince) >= 0;
 
     public static IReadOnlyList<VersionChoice> Apply(IReadOnlyList<VersionChoice> list, UpdateFilter filter) => filter switch
     {
@@ -181,8 +194,9 @@ public static class SettingsBackup
     public const int Keep = 5;
     private const string Prefix = "settings-before-downgrade-";
 
+    /// <summary>The time comes first, so sorting the names sorts the copies by time whatever version they came from.</summary>
     public static string FileName(AppVersion from, DateTime utc) =>
-        Prefix + "v" + from + "-" + utc.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".json";
+        Prefix + utc.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-v" + from + ".json";
 
     /// <summary>
     /// Copies the settings file into <paramref name="backupDir"/> and keeps the newest <see cref="Keep"/> copies.
@@ -194,8 +208,11 @@ public static class SettingsBackup
         Directory.CreateDirectory(backupDir);
         var target = Path.Combine(backupDir, FileName(from, utc));
         File.Copy(settingsPath, target, overwrite: true);
-        foreach (var old in Directory.GetFiles(backupDir, Prefix + "*.json").OrderByDescending(Path.GetFileName, StringComparer.Ordinal).Skip(Keep))
-            File.Delete(old);
+        var older = Directory.GetFiles(backupDir, Prefix + "*.json")
+            .Where(f => !string.Equals(f, target, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(Path.GetFileName, StringComparer.Ordinal)
+            .Skip(Keep - 1);
+        foreach (var old in older) File.Delete(old);
         return target;
     }
 }
