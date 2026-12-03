@@ -27,7 +27,16 @@ The files are not code-signed, so Windows SmartScreen may ask before the first r
 
 ## Updates
 
-The app checks this repository's Releases at every start. When a newer version exists, an **Update to vx.y.z** button appears at the top right. Settings also has "Check for updates now", automatic background updates, and an option to receive beta versions.
+The app checks this repository's Releases at every start. When a newer version exists, an **Update to vx.y.z** button appears at the top right.
+
+Updating and downgrading are two separate windows, both in Settings:
+
+| Window | Lists | Filters |
+|---|---|---|
+| Update | only versions newer than the installed one | All, New Release, Beta Updates |
+| Downgrade | only versions older than the installed one | All Older Version, Old Beta Version, Old Release Version |
+
+A downgrade always asks first, saves a copy of the settings and pauses updates until **Resume updates** is pressed. Settings also has automatic background updates and an option to be offered beta versions at start-up.
 
 ## Folders
 

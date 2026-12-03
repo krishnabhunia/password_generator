@@ -18,13 +18,14 @@ public sealed class MainViewModel : ObservableObject
     private bool _copied;
     private string? _updateText;
     private bool _updateBusy;
+    private string _versionText;
 
     /// <param name="random">Only the self-test passes one, so its pictures never hold a real password.</param>
     public MainViewModel(GeneratorOptions options, string versionText, IRandomSource? random = null)
     {
         _random = random ?? new CryptoRandomSource();
         var o = options.Normalized();
-        VersionText = versionText;
+        _versionText = versionText;
         _loading = true;
         Upper = new ElementVm("Uppercase", "Uppercase", "A–Z", o.Upper, o.MinUpper, Regenerate);
         Lower = new ElementVm("Lowercase", "Lowercase", "a–z", o.Lower, o.MinLower, Regenerate);
@@ -79,7 +80,8 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>Raised whenever the choices change, so they can be saved.</summary>
     public event Action? OptionsChanged;
 
-    public string VersionText { get; }
+    /// <summary>The version at the bottom of the window; "· Updates paused" is added after a downgrade.</summary>
+    public string VersionText { get => _versionText; set => Set(ref _versionText, value); }
     public static int MinLength => GeneratorOptions.MinLength;
     public static int MaxLength => GeneratorOptions.MaxLength;
 

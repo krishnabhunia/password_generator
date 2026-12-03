@@ -13,8 +13,14 @@ public sealed record AppSettings
     public string Design { get; init; } = DefaultDesign;
     /// <summary>Download and install updates without asking.</summary>
     public bool AutoUpdate { get; init; }
-    /// <summary>Also offer beta versions.</summary>
+    /// <summary>Also offer beta versions at start-up and on the Update button.</summary>
     public bool IncludeBeta { get; init; }
+    /// <summary>Set by a downgrade: no update is offered or installed until the user presses Resume updates.</summary>
+    public bool UpdatesPaused { get; init; }
+    /// <summary>The version a downgrade started from; shown once after the restart, then cleared.</summary>
+    public string? DowngradedFrom { get; init; }
+    /// <summary>What <see cref="AutoUpdate"/> was before the pause, so Resume updates can put it back.</summary>
+    public bool AutoUpdateBeforePause { get; init; }
     public GeneratorOptions Options { get; init; } = new();
     /// <summary>The typing order of the Change a password window, as step names. Null means the default order.</summary>
     public IReadOnlyList<string>? TypingOrder { get; init; }

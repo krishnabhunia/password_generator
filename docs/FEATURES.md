@@ -53,9 +53,29 @@
 ## Settings and updates
 - Your choices and the design are remembered between runs.
 - The app checks GitHub for a newer version at every start.
-- An "Update to vx.y.z" button appears at the top right only when an update is found.
-- Settings has "Check for updates now", "Install updates automatically in the background" and "Also offer beta (test) versions".
+- An "Update to vx.y.z" button appears at the top right only when an update is found. It opens the Update window.
+- Settings has "Install updates automatically in the background", "Also offer beta (test) versions at start-up", Update… and Downgrade….
 - Every download is checked against its SHA-256 before it is installed.
+
+## Updating
+- The Update window lists only versions newer than the installed one, newest first, with the date of each.
+- Three filters, each with the number of versions behind it: All, New Release and Beta Updates.
+- The latest release is selected when the window opens, and the button reads "Update to vx.y.z".
+- A release installs straight away. A beta asks once more first.
+- While it runs, the window shows the steps: download, SHA-256 check, install, restart. Cancel stops it until the files are being replaced.
+- "What's new in this version" shows the notes of the selected version, and Check again reads the list again.
+
+## Downgrading
+- The Downgrade window is a separate window with its own steps. It opens from Settings only.
+- It lists only versions older than the installed one.
+- Three filters: All Older Version, Old Beta Version and Old Release Version.
+- A downgrade always asks first.
+- A copy of the settings file is saved before anything is replaced. The newest 5 copies are kept in the backups folder next to the settings.
+- After a downgrade, updates are paused so the app does not update straight back. The main window shows "Updates paused" next to the version, and the older version says so once when it starts.
+- "Resume updates" in Settings ends the pause and puts automatic install back as it was.
+- A version without a file for this copy (portable or installed) is listed but cannot be chosen.
+- Versions older than 1.5.0 do not know the pause. Their lines in the Downgrade window and the question before downgrading say so: they show the Update button again, but automatic install stays switched off.
+- Only one download runs at a time: choosing a version while a background download is running waits for it, and uses its file when it is the same version.
 
 ## Info
 - The version number is shown at the bottom of the main window.

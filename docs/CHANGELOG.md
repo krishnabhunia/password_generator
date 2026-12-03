@@ -1,11 +1,20 @@
 # What's new
 
-## 1.5.0
+## 1.6.0
 - Change a password: the divider between the passwords and the typing order can now be dragged. It shows a grip and lights up when you point at it.
 - Both sides of that window now grow when you make it wider or maximize it, so a long new password has room.
 - Neither side gets smaller than it needs, so nothing is cut off.
 - The divider's place is remembered after a restart. Double-click it to put it back.
 - A new password longer than its box wraps onto more lines instead of ending in "…".
+
+## 1.5.0
+- Updating and downgrading are now two separate windows, each with its own steps.
+- Update window: only newer versions, with the filters All, New Release and Beta Updates. The "Update to vx.y.z" button and Update… in Settings open it.
+- Downgrade window: only older versions, with the filters All Older Version, Old Beta Version and Old Release Version. Downgrade… in Settings opens it.
+- A downgrade always asks first, saves a copy of your settings and pauses updates until you press Resume updates.
+- A beta chosen in the Update window asks once more before it installs.
+- "Check for updates now" in Settings is replaced by Update…, which checks as it opens and has Check again.
+- "Also offer beta (test) versions" is now "Also offer beta (test) versions at start-up": it is for the check at every start, and the Update window always lists both kinds.
 
 ## 1.4.0
 - The main window and the Change a password window can now be resized and maximized.

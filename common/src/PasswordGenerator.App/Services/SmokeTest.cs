@@ -164,6 +164,8 @@ public static class SmokeTest
                 if (info.TabCount != 4) failures.Add("The Info window should have 4 tabs, it has " + info.TabCount);
                 info.Close();
             }
+            await VersionWindows(window, vm, dir, failures, log);
+
             // The Change a password window, in a light and a dark design.
             const string sampleCurrent = "Old-Sample-1!";
             foreach (var design in new[] { DesignInfo.All[0], DesignInfo.All[1] })
@@ -241,6 +243,197 @@ public static class SmokeTest
         var result = (failures.Count == 0 ? "PASSED" : "FAILED") + Environment.NewLine + log + string.Join(Environment.NewLine, failures);
         File.WriteAllText(Path.Combine(dir, "smoke-result.txt"), result);
         return failures.Count == 0 ? 0 : 1;
+    }
+
+    /// <summary>Sample releases for the Update and Downgrade windows, so the self-test never uses the network.</summary>
+    private static IReadOnlyList<ReleaseInfo> SampleReleases()
+    {
+        static string Release(string version, string published, bool portable = true)
+        {
+            static string Asset(string version, string name) =>
+                $$"""{"name":"{{name}}","browser_download_url":"https://github.com/krishnabhunia/password_generator/releases/download/v{{version}}/{{name}}"}""";
+            var assets = new List<string> { Asset(version, $"PasswordGenerator_{version}_setup.exe"), Asset(version, UpdateFeed.ChecksumsAssetName) };
+            if (portable) assets.Add(Asset(version, $"PasswordGenerator_{version}_portable.exe"));
+            var beta = version.Contains("-beta") ? "true" : "false";
+            return $$"""{"tag_name":"v{{version}}","prerelease":{{beta}},"draft":false,"body":"- Sample notes for {{version}}.","published_at":"{{published}}","assets":[{{string.Join(",", assets)}}]}""";
+        }
+        return UpdateFeed.Parse("[" + string.Join(",",
+            Release("1.4.0", "2026-12-02T14:13:48Z"), Release("1.4.0-beta002", "2026-11-26T06:10:41Z"), Release("1.4.0-beta001", "2026-11-26T05:59:13Z"),
+            Release("1.3.0", "2026-11-25T16:48:15Z"), Release("1.3.0-beta002", "2026-11-24T17:15:25Z"), Release("1.3.0-beta001", "2026-11-24T17:06:43Z"),
+            Release("1.2.0", "2026-11-10T16:14:55Z"), Release("1.2.0-beta001", "2026-11-10T15:28:50Z"), Release("1.1.0", "2026-11-10T13:40:51Z"),
+            Release("1.1.0-beta003", "2026-11-10T13:31:24Z"), Release("1.0.0", "2026-11-10T10:35:55Z"),
+            // No portable file: listed, but it cannot be chosen by the portable app.
+            Release("1.0.0-beta001", "2026-11-10T10:06:36Z", portable: false)) + "]");
+    }
+
+    /// <summary>
+    /// The Update window and the Downgrade window: two windows and two pipelines. Update lists only newer versions
+    /// (All, New Release, Beta Updates), Downgrade only older ones (All Older Version, Old Beta Version, Old Release Version).
+    /// </summary>
+    private static async Task VersionWindows(MainWindow window, MainViewModel vm, string dir, List<string> failures, StringBuilder log)
+    {
+        var releases = SampleReleases();
+        AppVersion.TryParse("1.3.0", out var installed);
+        // One design of each palette: light, dark and Compact.
+        foreach (var design in new[] { DesignInfo.All[0], DesignInfo.All[1], DesignInfo.All[3] })
+        {
+            var first = design == DesignInfo.All[0];
+            window.ApplyDesign(design.Id);
+            await Settle();
+
+            var update = new UpdateWindow(window, releases, installed, installedCopy: false);
+            update.Show();
+            await Settle();
+            var name = "Update " + design.Id;
+            Check(update, name, failures);
+            var u = update.ViewModel;
+            if (!u.Filters.Select(f => f.Label).SequenceEqual(new[] { "All", "New Release", "Beta Updates" }))
+                failures.Add($"{name}: the filters are {string.Join(", ", u.Filters.Select(f => f.Label))}");
+            if (!u.Filters.Select(f => f.Count).SequenceEqual(new[] { 3, 1, 2 }))
+                failures.Add($"{name}: the filter counts are {string.Join(", ", u.Filters.Select(f => f.Count))}, expected 3, 1, 2");
+            if (u.Rows.Count != 3 || u.Rows.Any(r => r.Choice.Release.Version.CompareTo(installed) <= 0))
+                failures.Add($"{name}: the list must hold only the 3 newer versions, it holds {string.Join(", ", u.Rows.Select(r => r.Version))}");
+            if (u.Selected?.Version != "v1.4.0" || u.ActionText != "Update to v1.4.0" || !u.CanAct)
+                failures.Add($"{name}: the latest release should be selected, the button reads \"{u.ActionText}\"");
+            if (u.Rows.Count(r => r.Latest) != 1 || !u.Rows[0].Latest) failures.Add($"{name}: only the newest release is the latest one");
+            Save(update, Path.Combine(dir, $"update-{design.Id}.png"));
+
+            u.SelectFilter(2);
+            await Settle();
+            Check(update, name + " (Beta Updates)", failures);
+            if (u.Rows.Count != 2 || u.Rows.Any(r => !r.IsBeta) || u.ActionText != "Update to v1.4.0-beta002")
+                failures.Add($"{name}: Beta Updates shows {string.Join(", ", u.Rows.Select(r => r.Version))} and the button reads \"{u.ActionText}\"");
+            if (first) Save(update, Path.Combine(dir, "update-beta.png"));
+            u.SelectFilter(1);
+            await Settle();
+            if (u.Rows.Count != 1 || u.Rows[0].IsBeta || u.ActionText != "Update to v1.4.0") failures.Add($"{name}: New Release shows {string.Join(", ", u.Rows.Select(r => r.Version))}");
+            u.SelectFilter(0);
+
+            // While it runs, the steps take the place of the list.
+            u.Start(u.Selected!.Choice.Release.Version);
+            u.Advance(InstallStep.Verify);
+            await Settle();
+            Check(update, name + " (steps)", failures);
+            if (u.ShowList || u.CanAct || u.Steps.Count != 4 || !u.Steps[0].IsDone || !u.Steps[1].IsNow || u.Steps[2].IsDone)
+                failures.Add($"{name}: the steps are not shown as download done, check running");
+            if (first) Save(update, Path.Combine(dir, "update-steps.png"));
+            u.Advance(InstallStep.Install);
+            if (u.CanCancel) failures.Add($"{name}: Cancel is still offered while the files are being replaced");
+            u.Stop();
+
+            // Nothing newer: the window says so and offers nothing.
+            u.Load(releases.Where(r => r.Version.CompareTo(installed) <= 0));
+            await Settle();
+            Check(update, name + " (up to date)", failures);
+            if (!u.ShowEmpty || u.CanAct || u.ActionText != "Choose a version" || !u.EmptyText.Contains("up to date"))
+                failures.Add($"{name}: with nothing newer the window should say it is up to date: \"{u.EmptyText}\"");
+            if (first) Save(update, Path.Combine(dir, "update-empty.png"));
+            update.Close();
+            await Settle();
+
+            var downgrade = new DowngradeWindow(window, releases, installed, installedCopy: false);
+            downgrade.Show();
+            await Settle();
+            name = "Downgrade " + design.Id;
+            Check(downgrade, name, failures);
+            var d = downgrade.ViewModel;
+            if (!d.Filters.Select(f => f.Label).SequenceEqual(new[] { "All Older Version", "Old Beta Version", "Old Release Version" }))
+                failures.Add($"{name}: the filters are {string.Join(", ", d.Filters.Select(f => f.Label))}");
+            if (!d.Filters.Select(f => f.Count).SequenceEqual(new[] { 8, 5, 3 }))
+                failures.Add($"{name}: the filter counts are {string.Join(", ", d.Filters.Select(f => f.Count))}, expected 8, 5, 3");
+            if (d.Rows.Count != 8 || d.Rows.Any(r => r.Choice.Release.Version.CompareTo(installed) >= 0))
+                failures.Add($"{name}: the list must hold only the 8 older versions, it holds {string.Join(", ", d.Rows.Select(r => r.Version))}");
+            if (d.Selected?.Version != "v1.2.0" || d.ActionText != "Downgrade to v1.2.0")
+                failures.Add($"{name}: the newest older release should be selected, the button reads \"{d.ActionText}\"");
+            if (d.Rows.Any(r => r.Latest)) failures.Add($"{name}: no older version may be marked Latest");
+            // A version without a file for this copy is listed but can never be the chosen one.
+            var blocked = d.Rows.Single(r => !r.CanInstall);
+            d.Selected = blocked;
+            if (d.Selected is not null || d.CanAct || d.ActionText != "Choose a version") failures.Add($"{name}: a version that cannot be installed was accepted");
+            d.Selected = d.Rows.First(r => r.Version == "v1.2.0");
+            Save(downgrade, Path.Combine(dir, $"downgrade-{design.Id}.png"));
+
+            d.SelectFilter(1);
+            await Settle();
+            Check(downgrade, name + " (Old Beta Version)", failures);
+            if (d.Rows.Count != 5 || d.Rows.Any(r => !r.IsBeta) || d.ActionText != "Downgrade to v1.3.0-beta002")
+                failures.Add($"{name}: Old Beta Version shows {string.Join(", ", d.Rows.Select(r => r.Version))} and the button reads \"{d.ActionText}\"");
+            if (first) Save(downgrade, Path.Combine(dir, "downgrade-beta.png"));
+            d.SelectFilter(2);
+            await Settle();
+            if (d.Rows.Count != 3 || d.Rows.Any(r => r.IsBeta) || d.ActionText != "Downgrade to v1.2.0")
+                failures.Add($"{name}: Old Release Version shows {string.Join(", ", d.Rows.Select(r => r.Version))}");
+            d.SelectFilter(0);
+
+            d.Start(d.Selected!.Choice.Release.Version);
+            d.Advance(InstallStep.Download);
+            await Settle();
+            Check(downgrade, name + " (steps)", failures);
+            if (d.Steps.Count != 5 || d.Steps[0].Step != InstallStep.Backup || !d.Steps[0].IsDone || !d.Steps[1].IsNow)
+                failures.Add($"{name}: the steps should start with the backup, then the download");
+            if (first) Save(downgrade, Path.Combine(dir, "downgrade-steps.png"));
+            d.Stop();
+
+            d.Load(Array.Empty<ReleaseInfo>());
+            await Settle();
+            Check(downgrade, name + " (nothing older)", failures);
+            if (!d.ShowEmpty || d.CanAct) failures.Add($"{name}: with nothing older the window should offer nothing");
+            downgrade.Close();
+            await Settle();
+
+            // The questions: a beta asks once, a downgrade always asks, and the older version says once that updates are paused.
+            AppVersion.TryParse("1.4.0-beta002", out var beta);
+            AppVersion.TryParse("1.2.0", out var older);
+            foreach (var (question, file) in new[]
+                     {
+                         (VersionDialogs.BetaQuestion(beta), "update-beta-question"),
+                         (VersionDialogs.DowngradeQuestion(installed, older), "downgrade-question"),
+                         (VersionDialogs.AfterDowngrade("v1.2.0", "1.3.0"), "downgrade-done"),
+                     })
+            {
+                question.Show();
+                await Settle();
+                Check(question, file + " " + design.Id, failures);
+                if (first) Save(question, Path.Combine(dir, file + ".png"));
+                question.Close();
+            }
+        }
+
+        // The pause after a downgrade: nothing is offered, the version line says so, and Resume updates ends it.
+        var autoBefore = AppState.Settings.AutoUpdate;
+        AppVersion.TryParse("9.9.9", out var from);
+        AppState.Settings = UpdatePause.ForDowngrade(AppState.Settings with { AutoUpdate = true }, from);
+        vm.UpdateText = "Update to v9.9.9";
+        window.RefreshPause();
+        foreach (var design in DesignInfo.All)
+        {
+            window.ApplyDesign(design.Id);
+            await Settle();
+            Check(window, "Updates paused " + design.Id, failures);
+        }
+        if (!vm.VersionText.EndsWith("Updates paused") || vm.UpdateVisible) failures.Add("Pause: the main window should show \"Updates paused\" and no Update button");
+        if (!(await window.CheckForUpdateAsync(quiet: true)).Contains("paused") || vm.UpdateVisible) failures.Add("Pause: an update was looked for although updates are paused");
+        if (AppState.Settings.AutoUpdate) failures.Add("Pause: automatic install is still on");
+        window.ApplyDesign(DesignInfo.All[0].Id);
+        await Settle();
+        Save(window, Path.Combine(dir, "updates-paused.png"));
+        var paused = new SettingsWindow(window);
+        paused.Show();
+        await Settle();
+        Check(paused, "Settings (updates paused)", failures);
+        if (paused.FindControl<Grid>("PausedRow") is not { IsVisible: true } || paused.FindControl<CheckBox>("AutoUpdate") is not { IsEnabled: false })
+            failures.Add("Pause: Settings should show the paused line with Resume updates and switch automatic install off");
+        Save(paused, Path.Combine(dir, "settings-paused.png"));
+        window.ResumeUpdates();
+        paused.RefreshPause();
+        await Settle();
+        if (AppState.Settings.UpdatesPaused || !AppState.Settings.AutoUpdate || vm.VersionText.Contains("paused"))
+            failures.Add("Pause: Resume updates did not end the pause and put automatic install back");
+        if (paused.FindControl<Grid>("PausedRow") is not { IsVisible: false }) failures.Add("Pause: the paused line is still shown after Resume updates");
+        paused.Close();
+        AppState.Settings = AppState.Settings with { AutoUpdate = autoBefore };
+        await Settle();
+        log.AppendLine("Update and Downgrade: only newer / only older versions, three filters each, questions, steps and the pause after a downgrade");
     }
 
     /// <summary>The rules of the Change a password window.</summary>
