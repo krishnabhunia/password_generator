@@ -5,8 +5,14 @@
              x:Class="PasswordGenerator.App.Views.TwoPaneView"
              x:DataType="vm:MainViewModel">
   <!-- Designs "Two-pane Light" and "Two-pane Dark": choices on the left, the password on the right -->
-  <Grid ColumnDefinitions="440,*">
-    <Border Background="{DynamicResource Pg.PaneBg}" BorderBrush="{DynamicResource Pg.Divider}" BorderThickness="0,0,1,0" Padding="24,14,24,14">
+  <!-- Both panes are star columns, so both grow with the window; the divider between them can be dragged (design B). -->
+  <Grid x:Name="Panes">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="440*" MinWidth="440" />
+      <ColumnDefinition Width="6" />
+      <ColumnDefinition Width="534*" MinWidth="534" />
+    </Grid.ColumnDefinitions>
+    <Border Background="{DynamicResource Pg.PaneBg}" Padding="24,14,24,14">
       <StackPanel Spacing="10">
 
         <StackPanel Spacing="2">
@@ -72,7 +78,19 @@
       </StackPanel>
     </Border>
 
-    <StackPanel Grid.Column="1" Margin="32,26,32,18" Spacing="14">
+    <!-- The divider: a line with a grip under a splitter that is highlighted on hover. Double-click puts it back. -->
+    <!-- The splitter must be a direct child of the grid, or dragging does nothing. -->
+    <Panel Grid.Column="1" Background="{DynamicResource Pg.WindowBg}" IsHitTestVisible="False">
+      <Border Width="1" HorizontalAlignment="Left" Background="{DynamicResource Pg.Divider}" />
+    </Panel>
+    <GridSplitter x:Name="DividerSplitter" Grid.Column="1" Classes="pane" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                  HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Cursor="SizeWestEast"
+                  AutomationProperties.Name="Divider between the choices and the password"
+                  ToolTip.Tip="Drag to change the widths. Double-click to put it back." />
+    <Border Grid.Column="1" Width="3" Height="36" CornerRadius="2" HorizontalAlignment="Center" VerticalAlignment="Center"
+            IsHitTestVisible="False" Background="{DynamicResource Pg.ControlBorder}" />
+
+    <StackPanel x:Name="PwdPane" Grid.Column="2" Margin="26,26,32,18" Spacing="14">
       <TextBlock Classes="sub" FontSize="13" Text="Generated password" />
 
       <Border Classes="pwdbox" MinHeight="150" Padding="20,16">

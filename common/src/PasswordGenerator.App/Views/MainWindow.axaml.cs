@@ -71,9 +71,11 @@ public partial class MainWindow : Window
     {
         var design = DesignInfo.Find(id);
         (Avalonia.Application.Current as App)?.ApplyPalette(design);
+        (DesignHost.Content as TwoPaneView)?.Divider.Detach();
         DesignHost.Content = design.CreateView();
-        // Every design has its own smallest size and its own remembered size.
+        // Every design has its own smallest size and its own remembered size (and, in the Two-pane designs, divider place).
         _sizer.Use(Core.WindowPlacements.MainKey(design.Id), design.Width);
+        (DesignHost.Content as TwoPaneView)?.Divider.Attach(_sizer);
         AppState.Settings = AppState.Settings with { Design = design.Id };
     }
 

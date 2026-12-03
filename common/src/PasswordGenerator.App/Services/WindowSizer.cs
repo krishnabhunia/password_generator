@@ -151,6 +151,9 @@ public sealed class WindowSizer
     /// </summary>
     public double Split { get; set; }
 
+    /// <summary>Raised after a placement was applied (a design was chosen, or the window was reset), so a divider can follow.</summary>
+    public event Action? PlacementApplied;
+
     private void Apply(WindowPlacement? saved)
     {
         Split = saved?.Split ?? 0;
@@ -180,6 +183,7 @@ public sealed class WindowSizer
         if (_placed && _window.WindowState != WindowState.Normal) _applyOnRestore = true;
         else ApplySize();
 
+        PlacementApplied?.Invoke();
         if (_placed) return;
         _placed = true;
         if (home is not null)

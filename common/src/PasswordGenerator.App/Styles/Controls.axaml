@@ -534,4 +534,19 @@
     <Setter Property="Foreground" Value="{DynamicResource Pg.Text}" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
+  <!-- The divider between the panes: a line with a grip, highlighted while the pointer is on it or it has the focus. -->
+    <Style Selector="GridSplitter.pane">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Focusable" Value="True" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" />
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="GridSplitter.pane:pointerover, GridSplitter.pane:pressed, GridSplitter.pane:focus-visible">
+      <Setter Property="Background" Value="{DynamicResource Pg.ChipOnBg}" />
+    </Style>
+
 </Styles>
